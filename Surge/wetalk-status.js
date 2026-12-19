@@ -1,4 +1,4 @@
-// WeTalk v1.1.0 · 独立只读诊断。不请求网络，不执行签到，不操作邀请。
+// WeTalk v1.2.0 · 独立只读诊断。不请求网络，不执行签到，不操作邀请。
 (function(){
 const ns='personal_checkin_wetalk_';
 const pref={valueForKey:k=>$persistentStore.read(ns+k)};
@@ -30,10 +30,15 @@ function clock(t){
 function diagnose(){
   const h=last();
   const setting={on:'已开启',off:'已关闭',invalid:'值无效',unknown:'编辑器未传入模块参数'}[toggle];
-  const messages=['WeTalk v1.1.0','capture '+setting];
+  const messages=['WeTalk v1.2.0','capture '+setting];
   let record=false;
   try{
-    record=!!pref.valueForKey('member');
+    const slot=arg.split('&').find(x=>x.startsWith('slot='))?.slice(5)||'1';
+    const saved=['1','2','3','4','5'].filter(n=>pref.valueForKey(n==='1'?'member':'member_slot_'+n));
+    record=saved.includes(slot);
+    messages.push('当前账号位置 '+(/^[1-5]$/.test(slot)?slot:'未知')+'，已保存位置 '+(saved.join('、')||'无'));
+    const video=JSON.parse(pref.valueForKey('receipts12')||'null');
+    if(video?.day===new Date().toDateString()&&Number.isFinite(video.count)&&Number.isFinite(video.total))messages.push('本机今日记录视频奖励 '+video.count+' 次，+'+video.total+' Coins');
     messages.push(record?'本机已有记录，有效性未验证':'本机暂无登录记录');
   }catch(_){messages.push('本机存储不可读')}
   if(labels[h.code]&&Object.prototype.hasOwnProperty.call(labels,h.code)){
