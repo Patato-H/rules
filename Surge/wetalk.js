@@ -1,4 +1,4 @@
-// Surge iOS 6 · 个人签到适配器 v1.1.0
+// Surge iOS 6 · 个人签到适配器 v1.2.0
 // 上游 TG@ZenMoFiShi · https://github.com/ZenmoFeiShi/Qx
 // 不包含原作者脚本。仅从固定提交读取并验证 SHA-256，保存在本机。
 // 仅用于本人账号。通知和日志不记录请求内容、登录参数或原始响应。
@@ -29,7 +29,7 @@ const arg=typeof $argument==='string'?$argument.trim():'';
 const editor=typeof $trigger!=='undefined' && $trigger==='editor';
 const hook=!editor && typeof $request!=='undefined' && !!$request;
 const timed=!editor && (arg.startsWith('cron&') || (typeof $cronexp==='string' && !!$cronexp));
-const log=x=>console.log('['+cfg.name+' v1.1.0] '+x);
+const log=x=>console.log('['+cfg.name+' v1.2.0] '+x);
 let ended=false, phase='准备', sent=false;
 function finish(msg,quiet=false) {
   if(ended)return;
@@ -143,6 +143,8 @@ const task={async fetch(o){
     if(!/^(?:host|connection|content-length|transfer-encoding|proxy-authorization|accept-encoding|:.*)$/i.test(k))headers[k]=o.headers[k];
   }
   const opt={url:o.url,headers,timeout:10};
+  const policy=param('policy')||'AUTO';
+  if(policy!=='AUTO')opt.policy=policy;
   if(method==='post')opt.body=o.body||'';
   let r;
   try{r=await request(method,opt)}catch(e){lastServiceError='网络连接失败或请求超时';throw e}
@@ -170,7 +172,7 @@ function describe(e){
 }
 async function run(src){
   const f=upstream(src,'async function wtBalance(', 'return {parse:wtCapture, id:wtAccountId, request:wtRequest};');
-  const key='member';
+  const key=member(slot);
   if(hook){
     const raw=f.parse($request);
     if(!raw.callpin||!raw.uniquedeviceid||!raw.email){
@@ -183,70 +185,141 @@ async function run(src){
       if(!/^(?:cookie|host|content-length|connection|proxy-authorization|:.*)$/i.test(k))headers[k]=v;
     }
     const a={raw,headers};
+    if(old?.raw&&f.id(old.raw)!==f.id(raw)){
+      const prior=JSON.parse(pref.valueForKey('inviter12')||'null');
+      if(prior?.slot===slot)pref.setValueForKey('','inviter12')
+    }
     if(JSON.stringify(old)!==JSON.stringify(a))pref.setValueForKey(JSON.stringify(a),key);
     mark('ok');
     const last=Number(pref.valueForKey('notice')||0);
-    if(!old||f.id(old.raw)!==f.id(raw)||Date.now()-last>60000){
+    if(!old?.raw||f.id(old.raw)!==f.id(raw)||Date.now()-last>60000){
       pref.setValueForKey(Date.now(),'notice');
-      return finish('当前账号已保存，请将 capture 改回 false。')
+      return finish('账号 '+slot+' 已保存，请将 capture 改回 false。')
     }
     return finish('本机登录信息已确认，重复通知已省略。',true)
   }
-  const a=JSON.parse(pref.valueForKey(key)||'null');
-  if(!a||!a.raw||!a.raw.callpin)return finish(need());
-  step('查询余额和签到状态');
-  const info=await f.request(a,'queryBalanceAndBonus');
-  if(!info || typeof info!=='object')bad('未返回账户状态');
-  const report=[];
-  const same=()=>pref.valueForKey(key)===JSON.stringify(a);
-  if(info.isallowcheckin===true||info.isallowcheckin===1){
-    step('提交签到');
-    if(!same())bad('账号已经切换');
-    sent=true;
-    const result=await f.request(a,'checkIn');
-    sent=false;
-    const gain=digit(result?.bonus??result?.checkinbonus??info.checkinbonus);
-    report.push('签到成功'+(gain!=='—'?'，+'+gain+' Coins':''));
-  } else report.push(info.isallowcheckin===false||info.isallowcheckin===0?'今日已签到或暂不可签':'未返回可签到状态');
-  const code=(arg.match(/(?:^|&)invite=([^&]*)/)||[])[1]||'';
-  if(code && code!=='OFF'){
-    if(!/^[a-zA-Z0-9_-]{1,48}$/.test(code))report.push('邀请码格式无效，已跳过');
-    else if(info.canSetInviter===true||info.canSetInviter===1){
-      const lock='binding_'+f.id(a.raw);
-      if(!same())report.push('账号已更换，未绑定');
-      else if(pref.valueForKey(lock))report.push('邀请已提交过，跳过重复绑定');
-      else {
-        step('按指定邀请码绑定');
-        pref.setValueForKey('pending',lock);
+  return runAccounts(f)
+}
+const param=name=>arg.split('&').find(p=>p.startsWith(name+'='))?.slice(name.length+1);
+const slot=param('slot')||'1';
+const member=n=>String(n)==='1'?'member':'member_slot_'+n;
+const selected=()=>param('all')==='true'?['1','2','3','4','5']:[slot];
+const enabled=x=>[true,1,'1','true'].includes(x);
+const negative=x=>[false,0,'0','false'].includes(x);
+function why(value,fallback){
+  const s=String(value||'');
+  if(/已签|已完成签到|already.*check/i.test(s))return '今日已签到';
+  if(/明天|明日|tomorrow/i.test(s))return '请明日再试';
+  if(/上限|次数已用|limit/i.test(s))return '今日次数已达上限';
+  if(/稍后|间隔|频繁|later|wait/i.test(s))return '请稍后再试';
+  if(/验证|verify/i.test(s))return '请在 App 内完成验证';
+  if(/登录|login/i.test(s))return '请在 App 内重新登录';
+  return fallback
+}
+function receipts(){
+  let r;
+  try{r=JSON.parse(pref.valueForKey('receipts12')||'null')}catch(_){}
+  return r?.day===new Date().toDateString()?'本机今日记录视频奖励 '+digit(r.count)+' 次，+'+digit(r.total)+' Coins':'本机今日暂无视频到账记录'
+}
+async function runAccounts(f){
+  const results=[],seen=new Set();
+  const submittedBy=param('invite')||'OFF';
+  const route=param('policy')||'AUTO';
+  for(const n of selected()){
+    const key=member(n),raw=pref.valueForKey(key);
+    if(!raw)continue;
+    const report=[];
+    try{
+      const a=JSON.parse(raw);
+      if(!a?.raw?.callpin)bad('登录记录不完整');
+      const id=f.id(a.raw);
+      if(seen.has(id)){results.push('账号 '+n+' 与前面重复，已跳过');continue}
+      seen.add(id);
+      if(seen.size>1)await new Promise(ok=>setTimeout(ok,3000));
+      mutations.clear();lastServiceError='';sent=false;
+      const same=()=>pref.valueForKey(key)===raw;
+      const call=async action=>f.request(a,action);
+      step('账号 '+n+' 查询余额和签到状态');
+      const info=await call('queryBalanceAndBonus');
+      if(!info||typeof info!=='object')bad('未返回账户状态');
+      const initial=digit(info.balance);
+      report.push('签到前 '+initial+' Coins');
+      if(enabled(info.isallowcheckin)){
+        if(!same())bad('账号已切换');
+        step('账号 '+n+' 提交签到');
         try{
-          await f.request(a,'setInviter',{inviteCode:code});
-          pref.setValueForKey('ok',lock);
-          report.push('邀请已绑定')
-        }catch(e){
-          if(digit(e&&e.code)!=='—')pref.setValueForKey('',lock);
-          report.push('邀请绑定未确认，'+describe(e))
+          const res=await call('checkIn');
+          const reward=digit(res?.bonus??res?.checkinbonus??info.checkinbonus);
+          report.push('签到成功'+(reward==='—'?'':'，+'+reward+' Coins'))
+        }catch(e){report.push('签到未确认，'+describe(e))}
+      }else report.push(why(info.notallowcheckinreason,negative(info.isallowcheckin)?'当前不可签到':'未返回签到状态'));
+      let code=submittedBy;
+      if(code==='AUTO'){
+        const saved=JSON.parse(pref.valueForKey('inviter12')||'null');
+        code='';
+        if(!saved?.code)report.push('尚未保存邀请来源');
+        else if(saved.slot===n)report.push('邀请来源账号，跳过自绑');
+        else{
+          const owner=JSON.parse(pref.valueForKey(member(saved.slot))||'null');
+          if(!owner?.raw||f.id(owner.raw)===id)report.push('无法区分邀请来源，未绑定');
+          else code=saved.code
         }
       }
-    }else report.push('账号已绑定或不符合绑定条件')
+      if(code&&code!=='OFF'){
+        if(!/^[a-zA-Z0-9_-]{1,48}$/.test(code))report.push('邀请码格式无效');
+        else if(!enabled(info.canSetInviter))report.push('已绑定或不可绑定');
+        else if(!same())report.push('账号已切换，未绑定');
+        else{
+          const lock='binding_'+id;
+          if(pref.valueForKey(lock))report.push('邀请已提交过，跳过重复绑定');
+          else {
+            pref.setValueForKey('pending',lock);
+            try{
+              await f.request(a,'setInviter',{inviteCode:code});
+              pref.setValueForKey('ok',lock);
+              report.push('邀请已绑定')
+            }catch(e){
+              if(digit(e?.code)!=='—')pref.setValueForKey('',lock);
+              report.push('邀请绑定未确认，'+describe(e))
+            }
+          }
+        }
+      }
+      let current=info;
+      step('账号 '+n+' 复查余额');
+      try{
+        const update=await call('queryBalanceAndBonus');
+        if(!update||typeof update!=='object')bad('复查无响应');
+        current=update;
+        const balance=digit(current.balance);
+        if(balance==='—')report.push('暂未查到最新余额');
+        else{
+          const delta=Number(balance)-Number(initial);
+          const change=Number.isFinite(delta)?'（'+(delta>=0?'+':'')+delta.toFixed(4)+'）':'';
+          report.push('最新余额 '+balance+' Coins'+change);
+        }
+      }catch(_){report.push('余额复查失败，未计算差额')}
+      if(enabled(current.isallowvideobonus)){
+        const each=digit(current.videobonus);
+        report.push('视频可观看'+(each==='—'?'':'，每次 '+each+' Coins'))
+      }else if(negative(current.isallowvideobonus))report.push('视频 · '+why(current.notallowvideobonusreason,'暂不可领取'));
+    }catch(e){report.push('未完成，'+describe(e))}
+    results.push('账号 '+n+'\n'+report.join('\n'))
   }
-  step('复查余额');
-  try{
-    const after=await f.request(a,'queryBalanceAndBonus');
-    report.push('余额 '+digit(after.balance)+' Coins')
-  }catch(_){report.push('暂未查到最新余额')}
-  if(info.isallowvideobonus)report.push('有视频奖励可在应用内观看领取');
-  finish(report.join('\n'))
+  if(!results.length)return finish(need());
+  finish(results.join('\n\n')+'\n\n'+receipts()+'\n线路设置 '+(route==='AUTO'?'跟随 Surge':'指定策略'))
 }
 async function main(){
+  if(!/^[1-5]$/.test(slot))return finish('账号位置 slot 请填 1 到 5');
   if(hook){
-    if(arg!=='capture=true'){
+    if(toggle!=='on'){
       if(toggle==='invalid')mark('config');
       return finish()
     }
     if(!new RegExp(cfg.pattern).test($request.url||''))return finish();
     mark('started');
   } else log(editor?'编辑器运行':timed?'定时运行':'手动运行');
-  if(!hook&&!pref.valueForKey('member'))return finish('本机暂无登录记录，请在脚本列表运行「WeTalk-检查状态」。');
+  if(!hook&&!selected().some(n=>pref.valueForKey(member(n))))return finish('本机暂无登录记录，请在脚本列表运行「WeTalk-检查状态」。');
   const src=await source();
   step(hook?'更新本机登录信息':'读取本机登录信息');
   await run(src)
