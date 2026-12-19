@@ -7,7 +7,21 @@ const key = "pdd_checkin_v1";
 const host = "https://m.pinduoduo.net";
 const base = host + "/proxy/api/api/brand-burberry/bybt_point/";
 const page = host + "/tandy_vase.html?__rp_name=xbrand_points_landing&access_from=home&anchor_module=point_sign_module";
-const tip = (s, b = "") => $notification.post("拼多多打卡", s, b);
+// v1.3.0 · 编辑器可带模拟请求，必须优先识别启动方式。
+const editor = typeof $trigger !== "undefined" && $trigger === "editor";
+const requestMode = !editor && typeof $request !== "undefined" && !!$request;
+const log = text => console.log("[拼多多打卡 v1.3.0] " + text);
+let result = {};
+let phase = "读取登录状态";
+function tip(status, detail = "") {
+  result = {title: "拼多多打卡", content: [status, detail].filter(Boolean).join("\n")};
+  log(result.content);
+  try {
+    $notification.post("拼多多打卡", "", result.content);
+  } catch (_) {
+    log("未能调用系统通知，请以本次控制台结果为准。");
+  }
+}
 const login = "请将模块参数 capture 设为 true，打开百亿补贴会员打卡页，获取成功后改回 false。";
 const read = () => JSON.parse($persistentStore.read(key) || "null");
 
@@ -41,6 +55,7 @@ function update(r) {
 }
 
 function post(s, name) {
+  log(phase + "…");
   const headers = {"Content-Type":"application/json", Cookie:"PDDAccessToken=" + s.token + "; pdd_user_id=" + s.uid + (s.uin ? "; pdd_user_uin=" + s.uin : ""),
     Origin:host, Referer:s.page || page, "p-mode":"1"};
   if (s.ua) headers["User-Agent"] = s.ua;
@@ -54,14 +69,16 @@ function post(s, name) {
       "auto-redirect":false, "auto-cookie":false
     }, (err, res, raw) => {
       if (err || !res) return reject("网络请求失败");
+      log(phase + " HTTP " + Number(res.status));
       let j;
       try { j = JSON.parse(raw); } catch (_) {}
       const code = Number(j?.error_code ?? j?.errorCode ?? 0);
       if (res.status === 401 || [40001,40003,43058].includes(code)) {
-        if (read()?.token === s.token) $persistentStore.write(null, key);
-        return reject(login);
+        try { if (read()?.token === s.token) $persistentStore.write(null, key); } catch (_) {}
+        return reject("登录已失效。" + login);
       }
       if ([54001,54002,54003,43042,10018].includes(code)) return reject("请在拼多多内完成验证");
+      if (!j && res.status === 200) return reject("未收到有效的 JSON 响应，请在拼多多内确认。");
       if (!j || res.status !== 200 || j.success === false || code) {
         const msg = j?.error_msg || j?.errorMsg || j?.message || "";
         if (/已打卡|已签到/.test(msg)) return reject("今日已打卡");
@@ -86,23 +103,36 @@ function state(r) {
 
 function summary(r) {
   const m = r.signIn || r.sign_in || {};
-  const p = r.point ?? r.userPoint;
-  const d = m.signInStatus ?? m.sign_in_status;
+  const number = value => /^\d{1,12}$/.test(String(value)) ? Number(value) : null;
+  const p = number(r.point ?? r.userPoint);
+  const d = number(m.signInStatus ?? m.sign_in_status);
   return [p != null ? "积分 " + p : "", d != null ? "连续打卡 " + d + " 天" : ""].filter(Boolean).join("\n");
 }
 async function run() {
-  if (typeof $request !== "undefined" && $request) return update($request);
+  if (requestMode) return update($request);
+  log(editor ? "编辑器运行" : (typeof $cronexp !== "undefined" ? "定时任务运行" : "手动运行"));
   const s = read();
-  if (!s?.uid || !s?.token) return tip(login);
+  if (!s?.uid || !s?.token) return tip("登录信息不完整，未发起打卡请求", login);
+  log("已读取本机登录信息");
+  phase = "查询打卡状态";
   const first = await post(s, "index");
   const status = state(first);
   if (status !== "可打卡") return tip(status, summary(first));
   if (read()?.uid !== s.uid || read()?.token !== s.token) return tip("账号已更换，已停止");
+  phase = "提交打卡";
   await post(s, "manual_sign");
+  phase = "复查打卡状态";
   await new Promise(ok => setTimeout(ok, 1000));
   const last = await post(s, "index");
   if (state(last) !== "今日已打卡") return tip("已提交，请在拼多多内确认");
   tip("打卡成功",summary(last));
 }
-run().catch(e => tip(typeof e === "string" ? e : "运行异常，请检查打卡页"))
-  .finally(() => $done({}));
+run().catch(e => {
+  if (requestMode) {
+    log("未能更新登录状态，本次请求已放行。");
+    return;
+  }
+  const reason = typeof e === "string" ? e : "脚本执行异常";
+  const hint = phase === "复查打卡状态" ? "打卡已提交，请在拼多多内确认。" : "";
+  tip(phase + " · " + reason, hint);
+}).finally(() => $done(requestMode ? {} : result));
