@@ -1,15 +1,17 @@
-#!name=拼多多打卡（自动获取 CK）
-#!desc=百亿补贴会员每日 08:18 打卡，抽奖日跳过。开启脚本及 MITM 后，请先打开会员打卡页面。仅限本人设备，登录信息保存在 Surge 本地。
+#!name=拼多多打卡
+#!desc=百亿补贴会员打卡。获取 Token 默认关闭，关闭后仍用已保存的登录状态打卡。抽奖日跳过。仅限本人设备。
+#!arguments=GetToken:0,Cron:18 8 * * *
+#!arguments-desc=GetToken 填 1 开启获取，填 0 关闭。首次或失效时开启，启用 MITM 并打开会员打卡页，成功后改回 0。Cron 按「分 时 日 月 周」填写，默认每天 08:18，每天 09:30 可填 30 9 * * *。
 #!system=ios
 # 原作 TG@ZenMoFiShi | Quantumult X v1.0.0 | Surge iOS 6 适配
 # https://github.com/ZenmoFeiShi/Qx/blob/main/pdddk.js
 # 脚本固定到下方提交。移除模块后如需清理本地登录状态，请删除 pdd_checkin_v1。
 
 [Script]
-拼多多-网页 = type=http-request,pattern=^https://m\.pinduoduo\.net/,requires-body=false,script-path=https://raw.githubusercontent.com/Patato-H/rules/ed949a7d4c7daf812af110a8d7bce40be4bddfa6/Surge/pdddk.js,timeout=5
-拼多多-接口 = type=http-request,pattern=^https://api\.pinduoduo\.com/api/,requires-body=false,script-path=https://raw.githubusercontent.com/Patato-H/rules/ed949a7d4c7daf812af110a8d7bce40be4bddfa6/Surge/pdddk.js,timeout=5
-拼多多-移动端 = type=http-request,pattern=^https://mobile\.yangkeduo\.com/,requires-body=false,script-path=https://raw.githubusercontent.com/Patato-H/rules/ed949a7d4c7daf812af110a8d7bce40be4bddfa6/Surge/pdddk.js,timeout=5
-拼多多-每日打卡 = type=cron,cronexp="18 8 * * *",script-path=https://raw.githubusercontent.com/Patato-H/rules/ed949a7d4c7daf812af110a8d7bce40be4bddfa6/Surge/pdddk.js,timeout=70,wake-system=true
+#!REQUIREMENT '{{{GetToken}}}'=='1' 拼多多-网页 = type=http-request,pattern=^https://m\.pinduoduo\.net/,requires-body=false,argument="{{{GetToken}}}",script-path=https://raw.githubusercontent.com/Patato-H/rules/6896c52610f46eff10b860ea106422e66f9b46d6/Surge/pdddk.js,timeout=5
+#!REQUIREMENT '{{{GetToken}}}'=='1' 拼多多-接口 = type=http-request,pattern=^https://api\.pinduoduo\.com/api/,requires-body=false,argument="{{{GetToken}}}",script-path=https://raw.githubusercontent.com/Patato-H/rules/6896c52610f46eff10b860ea106422e66f9b46d6/Surge/pdddk.js,timeout=5
+#!REQUIREMENT '{{{GetToken}}}'=='1' 拼多多-移动端 = type=http-request,pattern=^https://mobile\.yangkeduo\.com/,requires-body=false,argument="{{{GetToken}}}",script-path=https://raw.githubusercontent.com/Patato-H/rules/6896c52610f46eff10b860ea106422e66f9b46d6/Surge/pdddk.js,timeout=5
+拼多多-每日打卡 = type=cron,cronexp="{{{Cron}}}",script-path=https://raw.githubusercontent.com/Patato-H/rules/6896c52610f46eff10b860ea106422e66f9b46d6/Surge/pdddk.js,timeout=70,wake-system=true
 
 [MITM]
-hostname = %APPEND% m.pinduoduo.net, api.pinduoduo.com, mobile.yangkeduo.com
+#!REQUIREMENT '{{{GetToken}}}'=='1' hostname = %APPEND% m.pinduoduo.net, api.pinduoduo.com, mobile.yangkeduo.com
