@@ -1,4 +1,4 @@
-// Surge iOS 6 · 个人签到适配器 v1.0.0
+// Surge iOS 6 · 个人签到适配器 v1.1.0
 // 上游 TG@ZenMoFiShi · https://github.com/ZenmoFeiShi/Qx
 // 不包含原作者脚本。仅从固定提交读取并验证 SHA-256，保存在本机。
 // 仅用于本人账号。通知和日志不记录请求内容、登录参数或原始响应。
@@ -29,7 +29,7 @@ const arg=typeof $argument==='string'?$argument.trim():'';
 const editor=typeof $trigger!=='undefined' && $trigger==='editor';
 const hook=!editor && typeof $request!=='undefined' && !!$request;
 const timed=!editor && (arg.startsWith('cron&') || (typeof $cronexp==='string' && !!$cronexp));
-const log=x=>console.log('['+cfg.name+' v1.0.0] '+x);
+const log=x=>console.log('['+cfg.name+' v1.1.0] '+x);
 let ended=false, phase='准备', sent=false;
 function finish(msg,quiet=false) {
   if(ended)return;
@@ -48,6 +48,30 @@ const pref={
   valueForKey:k=>$persistentStore.read(ns+k),
   setValueForKey:(value,k)=>{if(!$persistentStore.write(String(value),ns+k))bad('本机存储写入失败');return true}
 };
+// 诊断只记录状态码和时间，不保存网址、请求头、参数值或响应内容。
+const statusKey='health_110';
+const field=arg.split('&').find(s=>s.startsWith('capture='));
+const toggle=field===undefined?'unknown':field==='capture=true'?'on':field==='capture=false'?'off':'invalid';
+function last() {
+  try { return JSON.parse(pref.valueForKey(statusKey)||'{}')||{} } catch(_){ return {} }
+}
+const labels={
+  started:'请求已匹配，尚无处理结果',
+  incomplete:'请求已匹配，登录信息不完整，未覆盖已保存记录',
+  ok:'已保存登录信息',
+  source:'原脚本加载失败，请检查 GitHub 连接或校验提示',
+  storage:'本机保存失败',
+  error:'处理未完成，请查看脚本日志',
+  config:'参数未生效，请检查 capture 的值'
+};
+function mark(code){
+  const old=last(), now=Date.now();
+  const next={code,time:now,saved:code==='ok'?now:old.saved,alert:old.alert||0};
+  const alert=code==='incomplete'&&now-next.alert>120000&&(!next.saved||now-next.saved>120000);
+  if(alert)next.alert=now;
+  try {pref.setValueForKey(JSON.stringify(next),statusKey)} catch(_){log('诊断记录写入失败')}
+  return alert
+}
 function request(method,opt){
   return new Promise((resolve,reject)=>{
     $httpClient[method](Object.assign({},opt,{'auto-cookie':false,'auto-redirect':false}),(err,r,data)=>{
@@ -149,7 +173,10 @@ async function run(src){
   const key='member';
   if(hook){
     const raw=f.parse($request);
-    if(!raw.callpin||!raw.uniquedeviceid||!raw.email)return finish();
+    if(!raw.callpin||!raw.uniquedeviceid||!raw.email){
+      const alert=mark('incomplete');
+      return finish(labels.incomplete, !alert);
+    }
     const old=JSON.parse(pref.valueForKey(key)||'null');
     const headers={};
     for(const [k,v] of Object.entries($request.headers||{})){
@@ -157,12 +184,13 @@ async function run(src){
     }
     const a={raw,headers};
     if(JSON.stringify(old)!==JSON.stringify(a))pref.setValueForKey(JSON.stringify(a),key);
+    mark('ok');
     const last=Number(pref.valueForKey('notice')||0);
     if(!old||f.id(old.raw)!==f.id(raw)||Date.now()-last>60000){
       pref.setValueForKey(Date.now(),'notice');
       return finish('当前账号已保存，请将 capture 改回 false。')
     }
-    return finish()
+    return finish('本机登录信息已确认，重复通知已省略。',true)
   }
   const a=JSON.parse(pref.valueForKey(key)||'null');
   if(!a||!a.raw||!a.raw.callpin)return finish(need());
@@ -211,13 +239,20 @@ async function run(src){
 }
 async function main(){
   if(hook){
-    if(arg!=='capture=true')return finish();
+    if(arg!=='capture=true'){
+      if(toggle==='invalid')mark('config');
+      return finish()
+    }
     if(!new RegExp(cfg.pattern).test($request.url||''))return finish();
-    
+    mark('started');
   } else log(editor?'编辑器运行':timed?'定时运行':'手动运行');
+  if(!hook&&!pref.valueForKey('member'))return finish('本机暂无登录记录，请在脚本列表运行「WeTalk-检查状态」。');
   const src=await source();
   step(hook?'更新本机登录信息':'读取本机登录信息');
   await run(src)
 }
-main().catch(e=>finish(phase+'未完成。'+describe(e)+(sent?'。请求已发出，请先核对应用内记录。':'')));
+main().catch(e=>{
+  if(hook)mark(e&&e.safe==='本机存储写入失败'?'storage':phase==='首次载入原作者脚本'?'source':'error');
+  finish(phase+'未完成。'+describe(e)+(sent?'。请求已发出，请先核对应用内记录。':''))
+});
 })();
