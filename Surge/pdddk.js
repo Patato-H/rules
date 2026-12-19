@@ -7,10 +7,10 @@ const key = "pdd_checkin_v1";
 const host = "https://m.pinduoduo.net";
 const base = host + "/proxy/api/api/brand-burberry/bybt_point/";
 const page = host + "/tandy_vase.html?__rp_name=xbrand_points_landing&access_from=home&anchor_module=point_sign_module";
-// v1.3.0 · 编辑器可带模拟请求，必须优先识别启动方式。
+// v1.4.0 · 编辑器可带模拟请求，必须优先识别启动方式。
 const editor = typeof $trigger !== "undefined" && $trigger === "editor";
 const requestMode = !editor && typeof $request !== "undefined" && !!$request;
-const log = text => console.log("[拼多多打卡 v1.3.0] " + text);
+const log = text => console.log("[拼多多打卡 v1.4.0] " + text);
 let result = {};
 let phase = "读取登录状态";
 function tip(status, detail = "") {
@@ -25,9 +25,32 @@ function tip(status, detail = "") {
 const login = "请将模块参数 capture 设为 true，打开百亿补贴会员打卡页，获取成功后改回 false。";
 const read = () => JSON.parse($persistentStore.read(key) || "null");
 
+const input = typeof $argument === "string" ? $argument.trim() : "";
+const capture = /^capture\s*=\s*true$/i.test(input) ? "on" :
+  /^capture\s*=\s*false$/i.test(input) ? "off" : "unknown";
+const statusKey = "pdd_checkin_health_140";
+// 只记录状态和时间，不记录账号、参数值、请求头或地址。
+function note(code) {
+  const now = Date.now();
+  let history = {};
+  try { history = JSON.parse($persistentStore.read(statusKey) || "{}") || {}; } catch (_) {}
+  const confirmed = code === "saved" || code === "same";
+  const last = Number(history.confirmedAt) || 0;
+  const recent = last > 0 && now >= last && now - last < 60000;
+  if (recent && (code === "same" || code === "partial" || code === "seen")) return;
+  if (history.code === code && code !== "saved" && now >= history.at && now - history.at < 60000) return;
+  const event = {code, at:now, confirmedAt:confirmed ? now : last};
+  try {
+    if (!$persistentStore.write(JSON.stringify(event), statusKey)) log("诊断状态未能保存。");
+  } catch (_) { log("诊断状态未能保存。"); }
+  if (code === "same") tip("本机已有相同登录信息", "无需重复保存。可将 capture 改回 false，运行手动打卡验证。");
+  if (code === "partial") log("请求已匹配，登录信息尚不完整。");
+  if (code === "seen") log("请求已匹配，本次未确认新的登录信息。");
+  if (code === "failed") tip("登录状态保存失败", "请运行「拼多多-检查状态」。");
+}
 function update(r) {
   // 仅允许模块明确开启获取。缺省、关闭或未替换的参数均直接放行。
-  if (typeof $argument !== "string" || !/^capture=true$/i.test($argument.trim())) return;
+  if (capture !== "on") return;
   const api = /^https:\/\/api\.pinduoduo\.com\/api\//.test(r.url);
   if (!api && !/^https:\/\/(?:m\.pinduoduo\.net|mobile\.yangkeduo\.com)\//.test(r.url)) return;
   const h = Object.create(null);
@@ -49,9 +72,14 @@ function update(r) {
   if (!api && /iPhone|iPad|Android/i.test(h["user-agent"] || "")) s.ua = h["user-agent"];
   if ((h["anti-token"] || "").length >= 20) s.anti = h["anti-token"];
   if (h.referer?.startsWith(host + "/") && /xbrand_points_landing|tandy_vase/.test(h.referer)) s.page = h.referer;
-  if (JSON.stringify(old) === JSON.stringify(s)) return;
-  if (!$persistentStore.write(JSON.stringify(s), key)) return tip("保存失败");
-  if (s.uid && s.token && (!old.uid || !old.token || changed || old.token !== s.token)) tip(old.token ? "CK 已更新" : "CK 获取成功", "请将模块参数 capture 改回 false。定时打卡会继续运行。");
+  const writeNeeded = JSON.stringify(old) !== JSON.stringify(s);
+  if (writeNeeded && !$persistentStore.write(JSON.stringify(s), key)) return note("failed");
+  if (!s.uid || !s.token) return note("partial");
+  if (!old.uid || !old.token || changed || old.token !== s.token) {
+    note("saved");
+    return tip(old.token ? "CK 已更新" : "CK 获取成功", "请将模块参数 capture 改回 false。定时打卡会继续运行。");
+  }
+  note(token && token === old.token ? "same" : "seen");
 }
 
 function post(s, name) {
@@ -129,6 +157,7 @@ async function run() {
 }
 run().catch(e => {
   if (requestMode) {
+    if (capture === "on") note("failed");
     log("未能更新登录状态，本次请求已放行。");
     return;
   }
