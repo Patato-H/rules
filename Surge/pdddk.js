@@ -1,0 +1,106 @@
+// 拼多多百亿补贴会员打卡 · Surge iOS 6
+// 依据 TG@ZenMoFiShi 的 Quantumult X 脚本 v1.0.0 适配
+// https://github.com/ZenmoFeiShi/Qx/blob/main/pdddk.js
+// 仅用于本人账号。登录信息保存在 Surge 本地存储，打卡请求只发往 m.pinduoduo.net。
+// 关闭模块不会清除存储。如需删除登录信息，请清理 pdd_checkin_v1。
+const key = "pdd_checkin_v1";
+const host = "https://m.pinduoduo.net";
+const base = host + "/proxy/api/api/brand-burberry/bybt_point/";
+const page = host + "/tandy_vase.html?__rp_name=xbrand_points_landing&access_from=home&anchor_module=point_sign_module";
+const tip = (s, b = "") => $notification.post("拼多多打卡", s, b);
+const login = "请重新打开百亿补贴会员打卡页";
+const read = () => JSON.parse($persistentStore.read(key) || "null");
+
+function update(r) {
+  const api = /^https:\/\/api\.pinduoduo\.com\/api\//.test(r.url);
+  if (!api && !/^https:\/\/(?:m\.pinduoduo\.net|mobile\.yangkeduo\.com)\//.test(r.url)) return;
+  const h = Object.create(null);
+  for (const k in r.headers) h[k.toLowerCase()] = String(r.headers[k] || "");
+  const c = Object.create(null);
+  for (const entry of (h.cookie || "").split(";")) {
+    const i = entry.indexOf("=");
+    if (i > 0) c[entry.slice(0,i).trim()] = entry.slice(i+1).trim();
+  }
+  const id = (r.url.match(/[?&]pdduid=([1-9]\d*)(?:[&#]|$)/) || [])[1] || c.pdd_user_id;
+  const uid = /^[1-9]\d*$/.test(id || "") ? id : "";
+  const token = (h.accesstoken || "").trim() || (!api && c.PDDAccessToken) || "";
+  const old = read() || {};
+  const changed = uid && old.uid && uid !== old.uid;
+  const s = changed ? {} : {...old};
+  if (uid) s.uid = uid;
+  if (token) s.token = token;
+  if (!api && c.pdd_user_uin) s.uin = c.pdd_user_uin;
+  if (!api && /iPhone|iPad|Android/i.test(h["user-agent"] || "")) s.ua = h["user-agent"];
+  if ((h["anti-token"] || "").length >= 20) s.anti = h["anti-token"];
+  if (h.referer?.startsWith(host + "/") && /xbrand_points_landing|tandy_vase/.test(h.referer)) s.page = h.referer;
+  if (JSON.stringify(old) === JSON.stringify(s)) return;
+  if (!$persistentStore.write(JSON.stringify(s), key)) return tip("保存失败");
+  if (s.uid && s.token && (!old.uid || !old.token || changed || old.token !== s.token)) tip(old.token ? "CK 已更新" : "CK 获取成功", "每日 08:18 自动打卡");
+}
+
+function post(s, name) {
+  const headers = {"Content-Type":"application/json", Cookie:"PDDAccessToken=" + s.token + "; pdd_user_id=" + s.uid + (s.uin ? "; pdd_user_uin=" + s.uin : ""),
+    Origin:host, Referer:s.page || page, "p-mode":"1"};
+  if (s.ua) headers["User-Agent"] = s.ua;
+  if (s.anti) headers["anti-token"] = s.anti;
+  const body = name === "index" ? {access_from:"home"} : {is_draw:false};
+  body.isPostRisk = true;
+  return new Promise((resolve, reject) => {
+    $httpClient.post({
+      url:base + name + "?pdduid=" + encodeURIComponent(s.uid),
+      headers, body:JSON.stringify(body), timeout:18,
+      "auto-redirect":false, "auto-cookie":false
+    }, (err, res, raw) => {
+      if (err || !res) return reject("网络请求失败");
+      let j;
+      try { j = JSON.parse(raw); } catch (_) {}
+      const code = Number(j?.error_code ?? j?.errorCode ?? 0);
+      if (res.status === 401 || [40001,40003,43058].includes(code)) {
+        if (read()?.token === s.token) $persistentStore.write(null, key);
+        return reject(login);
+      }
+      if ([54001,54002,54003,43042,10018].includes(code)) return reject("请在拼多多内完成验证");
+      if (!j || res.status !== 200 || j.success === false || code) {
+        const msg = j?.error_msg || j?.errorMsg || j?.message || "";
+        if (/已打卡|已签到/.test(msg)) return reject("今日已打卡");
+        return reject("请在拼多多内查看，错误码 " + (code || res.status));
+      }
+      resolve(j.result || j.data || {});
+    });
+  });
+}
+
+function state(r) {
+  const m = r.signIn || r.sign_in || {};
+  const a = m.sevenSignItemList || m.seven_sign_item_list || [];
+  const t = a.find(x => x.todayItem || x.today_item) ||
+            a.find(x => [0,3].includes(Number(x.status)));
+  if (t?.isDraw || t?.is_draw) return "抽奖日，已跳过";
+  const v = Number(t ? (t.status ?? -1) : (m.signBtnStatus ?? m.sign_btn_status ?? -1));
+  if (v === 0) return "可打卡";
+  if (t ? [1,3].includes(v) : v > 0) return "今日已打卡";
+  return "暂未确认打卡状态";
+}
+
+function summary(r) {
+  const m = r.signIn || r.sign_in || {};
+  const p = r.point ?? r.userPoint;
+  const d = m.signInStatus ?? m.sign_in_status;
+  return [p != null ? "积分 " + p : "", d != null ? "连续打卡 " + d + " 天" : ""].filter(Boolean).join("\n");
+}
+async function run() {
+  if (typeof $request !== "undefined" && $request) return update($request);
+  const s = read();
+  if (!s?.uid || !s?.token) return tip(login);
+  const first = await post(s, "index");
+  const status = state(first);
+  if (status !== "可打卡") return tip(status, summary(first));
+  if (read()?.uid !== s.uid || read()?.token !== s.token) return tip("账号已更换，已停止");
+  await post(s, "manual_sign");
+  await new Promise(ok => setTimeout(ok, 1000));
+  const last = await post(s, "index");
+  if (state(last) !== "今日已打卡") return tip("已提交，请在拼多多内确认");
+  tip("打卡成功",summary(last));
+}
+run().catch(e => tip(typeof e === "string" ? e : "运行异常，请检查打卡页"))
+  .finally(() => $done({}));
