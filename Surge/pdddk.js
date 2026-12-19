@@ -8,10 +8,12 @@ const host = "https://m.pinduoduo.net";
 const base = host + "/proxy/api/api/brand-burberry/bybt_point/";
 const page = host + "/tandy_vase.html?__rp_name=xbrand_points_landing&access_from=home&anchor_module=point_sign_module";
 const tip = (s, b = "") => $notification.post("拼多多打卡", s, b);
-const login = "请重新打开百亿补贴会员打卡页";
+const login = "请将模块参数 GetToken 设为 1，打开百亿补贴会员打卡页，获取成功后改回 0。";
 const read = () => JSON.parse($persistentStore.read(key) || "null");
 
 function update(r) {
+  // 默认关闭。即使客户端未应用行条件，也不读取请求头或改写本地登录状态。
+  if (typeof $argument === "undefined" || String($argument) !== "1") return;
   const api = /^https:\/\/api\.pinduoduo\.com\/api\//.test(r.url);
   if (!api && !/^https:\/\/(?:m\.pinduoduo\.net|mobile\.yangkeduo\.com)\//.test(r.url)) return;
   const h = Object.create(null);
@@ -35,7 +37,7 @@ function update(r) {
   if (h.referer?.startsWith(host + "/") && /xbrand_points_landing|tandy_vase/.test(h.referer)) s.page = h.referer;
   if (JSON.stringify(old) === JSON.stringify(s)) return;
   if (!$persistentStore.write(JSON.stringify(s), key)) return tip("保存失败");
-  if (s.uid && s.token && (!old.uid || !old.token || changed || old.token !== s.token)) tip(old.token ? "CK 已更新" : "CK 获取成功", "每日 08:18 自动打卡");
+  if (s.uid && s.token && (!old.uid || !old.token || changed || old.token !== s.token)) tip(old.token ? "CK 已更新" : "CK 获取成功", "请将模块参数 GetToken 改回 0。定时打卡会继续运行。");
 }
 
 function post(s, name) {
