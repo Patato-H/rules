@@ -7,11 +7,11 @@ const key = "pdd_checkin_v1";
 const host = "https://m.pinduoduo.net";
 const base = host + "/proxy/api/api/brand-burberry/bybt_point/";
 const page = host + "/tandy_vase.html?__rp_name=xbrand_points_landing&access_from=home&anchor_module=point_sign_module";
-// v1.6.0 · 编辑器可能带模拟请求，优先识别启动方式。
+// 编辑器可能带模拟请求，优先识别启动方式。
 const editor = typeof $trigger !== "undefined" && $trigger === "editor";
 const requestMode = !editor && typeof $request !== "undefined" && !!$request;
 const responseMode = requestMode && typeof $response !== "undefined" && !!$response;
-const log = text => console.log("[拼多多 v1.6.0 / QX " + qxData.version + "] " + text);
+const log = text => console.log("[拼多多 v" + qxData.version + "] " + text);
 let result = {};
 let phase = "读取登录状态";
 const couponPage = host + "/xbrand_special_sale.html";
