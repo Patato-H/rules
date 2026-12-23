@@ -1,6 +1,6 @@
 #!name=拼多多打卡 · 可配置版
 #!category=工具
-#!version=v1.6.0
+#!version=v1.2.0
 #!desc=百亿补贴会员打卡和消费券进度。每 6 小时检查适配脚本更新。可独立查询、提醒兑换，在 App 内完成浏览后提示点亮结果。
 #!author=TG@ZenMoFiShi / Patato-H
 #!arguments=cron_time:18 8 * * *,capture:false,coupon:true
