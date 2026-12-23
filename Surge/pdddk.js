@@ -219,6 +219,12 @@ async function post(s, name) {
   if (!j || http !== 200 || j.success === false || code !== 0) {
     const msg = j?.error_msg || j?.errorMsg || j?.message || "";
     if (name === "manual_sign" && /已打卡|已签到|重复签到/.test(msg)) throw "今日已打卡";
+    if (isCoupon) {
+      if (http !== 200) throw "进度查询失败，HTTP " + http;
+      const hint = Number.isSafeInteger(code) && code !== 0 && Math.abs(code) <= 99999999
+        ? "，错误码 " + code : "，请到拼多多活动页确认";
+      throw "进度查询失败" + hint;
+    }
     throw "请求失败，错误码 " + (code || http);
   }
   return j.result ?? j.data ?? {};
@@ -280,13 +286,29 @@ function progress(root, hasEntry) {
   if (status == null || status === 99 || status === 28 || status === 29) {
     hint = status === 99 ? "本次已停止。" + (hasEntry ? guide + "确认" : refresh) : refresh;
   } else if (status === 20 || status === 23) {
-    if (full) label = "已集满，请在活动页查看";
-    else hint = "请在消费券页完成浏览，完成后会提示结果";
-  } else if (status === 24 || status === 40) hint = guide + (status === 24 ? "兑换" : "领取");
-  else if (status === 25) hint = guide + "查看原因";
+    if (full) {
+      label = "已集满，去查看兑换条件";
+      hint = guide + "，以活动页的兑换按钮为准。";
+    } else {
+      label = "可点亮，去完成浏览";
+      hint = guide + "，按页面提示浏览。点亮只计进度，仍需手动领券。";
+    }
+  } else if (status === 21) {
+    hint = "请在活动页完成当前任务，等待点亮结果。";
+  } else if (status === 22) {
+    hint = full ? guide + "，查看能否兑换。" : "本次只确认点亮进度，领券条件以活动页为准。";
+  } else if (status === 24) {
+    hint = guide + "，点击「兑换」。如显示待领券，还需点「领取」。";
+  } else if (status === 40) {
+    hint = guide + "，点击「领取」。到账请查拼多多内的优惠券列表。";
+  } else if (status === 26 || status === 27) {
+    hint = "活动显示已兑换，是否到账请查看拼多多内的优惠券列表。";
+  } else if (status === 41) {
+    hint = "请稍后再查进度，暂未确认到账。";
+  } else if (status === 25) hint = guide + "查看点亮失败原因";
   else if (status === 30) hint = "请检查拼多多版本";
   return {text:["消费券 · " + label + info, hint].filter(Boolean).join("\n"),
-    link:(!!hint && status !== 30 && status !== 99) || (full && [20,23].includes(status))};
+    link:!!hint && ![21,26,27,30,41,99].includes(status) && (status !== 22 || full)};
 }
 // 仅解读拼多多 App 实际返回的任务回执。原样放行，不提交任务或改写响应。
 // App 刷新活动页时显示实际进度。短时间内相同进度只提醒一次。
@@ -307,7 +329,7 @@ function pageProgress(res) {
     if (prev?.stamp === stamp && now >= prev.at && now - prev.at < 60000) return;
     $prefs.setValueForKey(JSON.stringify({at:now,stamp}), k);
   } catch (_) {}
-  const line = progress(root, true).text.split("\n")[0];
+  const line = progress(root, true).text;
   tip(line, "", false, "拼多多活动页");
 }
 function receipt(req, res) {
@@ -334,8 +356,9 @@ function receipt(req, res) {
   }
   const all = data.allSuccess === true || data.all_success === true || root.allSuccess === true || root.all_success === true;
   const m = couponModule(data) ?? couponModule(root);
-  const detail = m ? progress({lightUpModule:m},true).text : all ? "已集满，请到消费券页查看兑换" : "可运行「拼多多-消费券进度」复查";
-  tip("消费券点亮成功", detail, all, title);
+  const detail = m ? progress({lightUpModule:m},true).text :
+    all ? "已集满，请到百亿补贴 → 消费券查看兑换条件。" : "可运行「拼多多-消费券进度」复查。";
+  tip("点亮任务已完成，未确认领券到账", detail, all, title);
 }
 const reason = e => typeof e === "string" ? e : "脚本执行异常";
 async function run() {
