@@ -1,33 +1,42 @@
 // 拼多多百亿补贴会员打卡 · Surge iOS 6
-// 依据 TG@ZenMoFiShi 的 Quantumult X 脚本 v1.0.0 适配
+// 依据 TG@ZenMoFiShi 的 Quantumult X 脚本 v1.2.0 适配
 // https://github.com/ZenmoFeiShi/Qx/blob/main/pdddk.js
-// 仅用于本人账号。登录信息保存在 Surge 本地存储，打卡请求只发往 m.pinduoduo.net。
-// 关闭模块不会清除存储。如需删除登录信息，请清理 pdd_checkin_v1。
+// 仅用于本人账号。登录信息保存在 Surge 本地存储，打卡和消费券查询请求只发往 m.pinduoduo.net。
+// 关闭模块不会清除存储。如需删除登录信息，请清理 pdd_checkin_v1。pdd_coupon_notice_150 只用于活动进度提醒去重。
 const key = "pdd_checkin_v1";
 const host = "https://m.pinduoduo.net";
 const base = host + "/proxy/api/api/brand-burberry/bybt_point/";
 const page = host + "/tandy_vase.html?__rp_name=xbrand_points_landing&access_from=home&anchor_module=point_sign_module";
-// v1.4.0 · 编辑器可带模拟请求，必须优先识别启动方式。
+// v1.5.0 · 编辑器可能带模拟请求，优先识别启动方式。
 const editor = typeof $trigger !== "undefined" && $trigger === "editor";
 const requestMode = !editor && typeof $request !== "undefined" && !!$request;
-const log = text => console.log("[拼多多打卡 v1.4.0] " + text);
+const responseMode = requestMode && typeof $response !== "undefined" && !!$response;
+const log = text => console.log("[拼多多 v1.5.0] " + text);
 let result = {};
 let phase = "读取登录状态";
-function tip(status, detail = "") {
-  result = {title: "拼多多打卡", content: [status, detail].filter(Boolean).join("\n")};
+const couponPage = host + "/xbrand_special_sale.html";
+function tip(status, detail = "", link = false, title = "拼多多打卡") {
+  result = {title, content:[status, detail].filter(Boolean).join("\n")};
   log(result.content);
   try {
-    $notification.post("拼多多打卡", "", result.content);
+    if (link) $notification.post(title, "", result.content, {action:"open-url", url:couponPage});
+    else $notification.post(title, "", result.content);
   } catch (_) {
     log("未能调用系统通知，请以本次控制台结果为准。");
   }
 }
-const login = "请将模块参数 capture 设为 true，打开百亿补贴会员打卡页，获取成功后改回 false。";
+const login = "请将 capture 设为 true，打开百亿补贴会员打卡页，获取成功后改回 false。";
 const read = () => JSON.parse($persistentStore.read(key) || "null");
-
 const input = typeof $argument === "string" ? $argument.trim() : "";
-const capture = /^capture\s*=\s*true$/i.test(input) ? "on" :
-  /^capture\s*=\s*false$/i.test(input) ? "off" : "unknown";
+const args = Object.create(null);
+for (const field of input.split("&")) {
+  const m = field.trim().match(/^(capture|coupon|observe|mode)\s*=\s*(\w+)$/i);
+  if (m) args[m[1].toLowerCase()] = m[2].toLowerCase();
+}
+const capture = args.capture === "true" ? "on" : args.capture === "false" ? "off" : "unknown";
+const couponOnly = args.mode === "coupon";
+const coupon = args.coupon === "true" || (!input && editor);
+const couponIndex = host + "/proxy/api/api/brand-sega/special-sale-coupon/index";
 const statusKey = "pdd_checkin_health_140";
 // 只记录状态和时间，不记录账号、参数值、请求头或地址。
 function note(code) {
@@ -47,6 +56,28 @@ function note(code) {
   if (code === "partial") log("请求已匹配，登录信息尚不完整。");
   if (code === "seen") log("请求已匹配，本次未确认新的登录信息。");
   if (code === "failed") tip("登录状态保存失败", "请运行「拼多多-检查状态」。");
+}
+// 仅在本人显式开启获取、且活动页账号与当前账号相符时更新入口。
+function rememberEntry(s, url, h, cookie, uid, token) {
+  if (!coupon || !uid || uid !== s.uid || !s.token || (token && token !== s.token)) return;
+  if (!url.startsWith(host + "/")) return;
+  const param = (u, name) => {
+    const piece = u.split("#")[0].split("?").slice(1).join("?").split("&").find(x => x.startsWith(name + "="));
+    if (!piece) return "";
+    try {
+      const v = decodeURIComponent(piece.slice(name.length + 1));
+      return v.length <= 2048 && !/[\x00-\x1f\x7f]/.test(v) ? v : "";
+    } catch (_) { return ""; }
+  };
+  const pageUrl = [url, h.referer || ""].find(u => u.startsWith(host + "/") &&
+    (u.split(/[?#]/)[0] === couponPage || param(u, "__rp_name") === "xbrand_special_sale"));
+  if (!pageUrl && url.split(/[?#]/)[0] !== couponIndex) return;
+  const entry = pageUrl && param(pageUrl, "encrypt_access_from");
+  const source = pageUrl && param(pageUrl, "access_from");
+  if (entry) s.couponEntry = entry;
+  if (source) s.couponFrom = source;
+  const tag = h.etag || cookie.ETag || cookie.etag;
+  if (tag && /^[\x21-\x7e]{1,512}$/.test(tag)) s.couponTag = tag;
 }
 function update(r) {
   // 仅允许模块明确开启获取。缺省、关闭或未替换的参数均直接放行。
@@ -72,6 +103,13 @@ function update(r) {
   if (!api && /iPhone|iPad|Android/i.test(h["user-agent"] || "")) s.ua = h["user-agent"];
   if ((h["anti-token"] || "").length >= 20) s.anti = h["anti-token"];
   if (h.referer?.startsWith(host + "/") && /xbrand_points_landing|tandy_vase/.test(h.referer)) s.page = h.referer;
+  if (old.token && s.token !== old.token) {
+    delete s.couponEntry;
+    delete s.couponFrom;
+    delete s.couponTag;
+  }
+  rememberEntry(s, r.url, h, c, uid, token);
+  const newEntry = !!s.couponEntry && s.couponEntry !== old.couponEntry;
   const writeNeeded = JSON.stringify(old) !== JSON.stringify(s);
   if (writeNeeded && !$persistentStore.write(JSON.stringify(s), key)) return note("failed");
   if (!s.uid || !s.token) return note("partial");
@@ -79,89 +117,220 @@ function update(r) {
     note("saved");
     return tip(old.token ? "CK 已更新" : "CK 获取成功", "请将模块参数 capture 改回 false。定时打卡会继续运行。");
   }
+  if (newEntry) {
+    note("saved");
+    return tip("消费券入口已更新", "可关闭 capture，运行「拼多多-消费券进度」。");
+  }
   note(token && token === old.token ? "same" : "seen");
 }
 
+const number = value => (typeof value === "number" || typeof value === "string") &&
+  /^\d{1,12}$/.test(String(value)) ? Number(value) : null;
+const verify = "请在拼多多内完成验证";
+const switched = "登录状态已变更，本次已停止";
+const expired = "登录已失效。" + login;
+function sameAccount(s) {
+  const now = read();
+  return now?.uid === s.uid && now?.token === s.token;
+}
 function post(s, name) {
+  if (!sameAccount(s)) throw switched;
+  const isCoupon = name === "coupon";
+  const url = isCoupon ? couponIndex : base + name;
   log(phase + "…");
   const headers = {"Content-Type":"application/json", Cookie:"PDDAccessToken=" + s.token + "; pdd_user_id=" + s.uid + (s.uin ? "; pdd_user_uin=" + s.uin : ""),
-    Origin:host, Referer:s.page || page, "p-mode":"1"};
+    Origin:host, Referer:isCoupon ? couponPage : (s.page || page), "p-mode":"1"};
   if (s.ua) headers["User-Agent"] = s.ua;
   if (s.anti) headers["anti-token"] = s.anti;
-  const body = name === "index" ? {access_from:"home"} : {is_draw:false};
+  const body = name === "manual_sign" ? {is_draw:false} : {access_from:"home"};
   body.isPostRisk = true;
+  if (isCoupon) {
+    if (s.couponFrom) body.access_from = s.couponFrom;
+    if (s.couponEntry) body.encrypt_access_from = s.couponEntry;
+    if (s.couponTag) headers.ETag = s.couponTag;
+  }
   return new Promise((resolve, reject) => {
     $httpClient.post({
-      url:base + name + "?pdduid=" + encodeURIComponent(s.uid),
+      url:url + "?pdduid=" + encodeURIComponent(s.uid),
       headers, body:JSON.stringify(body), timeout:18,
       "auto-redirect":false, "auto-cookie":false
     }, (err, res, raw) => {
       if (err || !res) return reject("网络请求失败");
-      log(phase + " HTTP " + Number(res.status));
+      const http = Number(res.status);
+      log(phase + " HTTP " + http);
       let j;
       try { j = JSON.parse(raw); } catch (_) {}
       const code = Number(j?.error_code ?? j?.errorCode ?? 0);
-      if (res.status === 401 || [40001,40003,43058].includes(code)) {
-        try { if (read()?.token === s.token) $persistentStore.write(null, key); } catch (_) {}
-        return reject("登录已失效。" + login);
+      if (http === 401 || [40001,40003,43058].includes(code)) {
+        if (isCoupon) return reject("消费券登录验证失败，请打开活动页确认");
+        try { if (sameAccount(s)) $persistentStore.write(null, key); } catch (_) {}
+        return reject(expired);
       }
-      if ([54001,54002,54003,43042,10018].includes(code)) return reject("请在拼多多内完成验证");
-      if (!j && res.status === 200) return reject("未收到有效的 JSON 响应，请在拼多多内确认。");
-      if (!j || res.status !== 200 || j.success === false || code) {
+      if (http === 403 || [54001,54002,54003,43042,10018].includes(code)) return reject(verify);
+      if (http === 429) return reject("请求过于频繁，本次已停止");
+      if (code === 99) return reject("设备限制（99），本次已停止");
+      if (http === 200 && (!j || typeof j !== "object")) return reject("未收到有效的 JSON 响应");
+      if (!j || http !== 200 || j.success === false || code !== 0) {
         const msg = j?.error_msg || j?.errorMsg || j?.message || "";
-        if (/已打卡|已签到/.test(msg)) return reject("今日已打卡");
-        return reject("请在拼多多内查看，错误码 " + (code || res.status));
+        if (name === "manual_sign" && /已打卡|已签到|重复签到/.test(msg)) return reject("今日已打卡");
+        return reject("请求失败，错误码 " + (code || http));
       }
-      resolve(j.result || j.data || {});
+      resolve(j.result ?? j.data ?? {});
     });
   });
 }
-
 function state(r) {
   const m = r.signIn || r.sign_in || {};
-  const a = m.sevenSignItemList || m.seven_sign_item_list || [];
-  const t = a.find(x => x.todayItem || x.today_item) ||
-            a.find(x => [0,3].includes(Number(x.status)));
+  const list = m.sevenSignItemList || m.seven_sign_item_list || [];
+  const a = Array.isArray(list) ? list.filter(Boolean) : [];
+  const t = a.find(x => x.todayItem === true || x.today_item === true) ||
+            a.find(x => [0,3].includes(number(x.status)));
   if (t?.isDraw || t?.is_draw) return "抽奖日，已跳过";
-  const v = Number(t ? (t.status ?? -1) : (m.signBtnStatus ?? m.sign_btn_status ?? -1));
+  const v = number(t ? (t.status ?? -1) : (m.signBtnStatus ?? m.sign_btn_status ?? -1));
+  if (t && v === 4) return "今日暂不可打卡";
   if (v === 0) return "可打卡";
   if (t ? [1,3].includes(v) : v > 0) return "今日已打卡";
   return "暂未确认打卡状态";
 }
 
-function summary(r) {
+function summary(r, before = {}) {
   const m = r.signIn || r.sign_in || {};
-  const number = value => /^\d{1,12}$/.test(String(value)) ? Number(value) : null;
   const p = number(r.point ?? r.userPoint);
+  const old = number(before.point ?? before.userPoint);
   const d = number(m.signInStatus ?? m.sign_in_status);
-  return [p != null ? "积分 " + p : "", d != null ? "连续打卡 " + d + " 天" : ""].filter(Boolean).join("\n");
+  let points = p != null ? "积分 " + p : "";
+  if (p != null && old != null && p !== old)
+    points = "积分 " + old + " → " + p + "（" + (p > old ? "+" : "") + (p - old) + "）";
+  return [points, d != null ? "连续打卡 " + d + " 天" : ""].filter(Boolean).join("\n");
 }
-async function run() {
-  if (requestMode) return update($request);
-  log(editor ? "编辑器运行" : (typeof $cronexp !== "undefined" ? "定时任务运行" : "手动运行"));
-  const s = read();
-  if (!s?.uid || !s?.token) return tip("登录信息不完整，未发起打卡请求", login);
-  log("已读取本机登录信息");
+async function sign(s) {
   phase = "查询打卡状态";
   const first = await post(s, "index");
   const status = state(first);
-  if (status !== "可打卡") return tip(status, summary(first));
-  if (read()?.uid !== s.uid || read()?.token !== s.token) return tip("账号已更换，已停止");
+  if (status !== "可打卡") return [status, summary(first)];
   phase = "提交打卡";
-  await post(s, "manual_sign");
+  try { await post(s, "manual_sign"); }
+  catch (e) {
+    if (e === "今日已打卡") return [e, summary(first)];
+    throw e;
+  }
   phase = "复查打卡状态";
   await new Promise(ok => setTimeout(ok, 1000));
   const last = await post(s, "index");
-  if (state(last) !== "今日已打卡") return tip("已提交，请在拼多多内确认");
-  tip("打卡成功",summary(last));
+  return [state(last) === "今日已打卡" ? "打卡成功" : "已提交，请在拼多多内确认", summary(last, first)];
+}
+const labels = {
+  20:"可点亮",21:"点亮中",22:"今日已点亮",23:"可点亮",24:"已达标，待兑换",
+  25:"点亮失败",26:"已兑换",27:"已兑换",28:"需解锁",29:"需解锁",
+  30:"版本不支持",40:"待领券",41:"补券中",99:"设备限制（99）"
+};
+const guide = "请打开拼多多 → 百亿补贴 → 消费券";
+function progress(root, hasEntry) {
+  const m = root?.light_up_module ?? root?.lightUpModule ?? root?.data?.light_up_module ?? root?.data?.lightUpModule;
+  const status = number(m?.activity_status ?? m?.activityStatus);
+  const cur = number(m?.current_num ?? m?.currentNum);
+  const target = number(m?.target_num ?? m?.targetNum);
+  const known = cur != null && target > 0;
+  const full = known && cur >= target;
+  const info = known ? " · " + cur + "/" + target : "";
+  const refresh = hasEntry ? guide + "确认活动资格" : "可开启 capture 后进入百亿补贴 → 消费券，更新入口后关闭 capture";
+  let label = labels[status] || (status == null ? "未返回点亮状态" : "未知状态 " + status);
+  let hint = "";
+  if (status == null || status === 99 || status === 28 || status === 29) {
+    hint = status === 99 ? "本次已停止。" + (hasEntry ? guide + "确认" : refresh) : refresh;
+  } else if (status === 20 || status === 23) {
+    if (full) label = "已集满，请在活动页查看";
+    else hint = "请在消费券页完成浏览，完成后会提示结果";
+  } else if (status === 24 || status === 40) hint = guide + (status === 24 ? "兑换" : "领取");
+  else if (status === 25) hint = guide + "查看原因";
+  else if (status === 30) hint = "请检查拼多多版本";
+  return {text:["消费券 · " + label + info, hint].filter(Boolean).join("\n"),
+    link:(!!hint && status !== 30 && status !== 99) || (full && [20,23].includes(status))};
+}
+// 仅解读拼多多 App 实际返回的任务回执。原样放行，不提交任务或改写响应。
+// App 刷新活动页时显示实际进度。短时间内相同进度只提醒一次。
+function pageProgress(res) {
+  if (Number(res.status) !== 200) return;
+  let j;
+  try { j = JSON.parse(res.body); } catch (_) { return; }
+  if (!j || j.success === false || Number(j.error_code ?? j.errorCode ?? 0) !== 0) return;
+  const root = j.result ?? j.data;
+  const m = root?.light_up_module ?? root?.lightUpModule ?? root?.data?.light_up_module ?? root?.data?.lightUpModule;
+  const status = number(m?.activity_status ?? m?.activityStatus);
+  if (!labels[status]) return;
+  const stamp = [status, number(m.current_num ?? m.currentNum), number(m.target_num ?? m.targetNum)].join("/");
+  const k = "pdd_coupon_notice_150";
+  const now = Date.now();
+  try {
+    const prev = JSON.parse($persistentStore.read(k) || "{}");
+    if (prev?.stamp === stamp && now >= prev.at && now - prev.at < 60000) return;
+    $persistentStore.write(JSON.stringify({at:now,stamp}), k);
+  } catch (_) {}
+  const line = progress(root, true).text.split("\n")[0];
+  tip(line, "", false, "拼多多活动页");
+}
+function receipt(req, res) {
+  if (args.observe !== "true") return;
+  if (req.url.split("?")[0] === couponIndex) return pageProgress(res);
+  const match = req.url.match(/^https:\/\/m\.pinduoduo\.net\/proxy\/api\/api\/brand-sega\/light-up\/(start_task|end_task)(?:\?|$)/);
+  if (!match) return;
+  const start = match[1] === "start_task";
+  const title = "拼多多消费券";
+  let json;
+  try { json = JSON.parse(res.body); } catch (_) {}
+  const root = json?.result ?? json?.data;
+  const data = root?.data ?? root;
+  const code = Number(json?.error_code ?? json?.errorCode ?? 0);
+  const status = number(data?.status);
+  if (Number(res.status) !== 200 || !data || json?.success === false || code !== 0 || status !== 0) {
+    const reason = code === 99 || status === 99 ? "设备限制（99）" : "请在拼多多内查看";
+    return tip(start ? "未确认任务开始" : "未确认点亮成功", reason, false, title);
+  }
+  if (start) {
+    const seconds = Number(data.task_duration ?? data.taskDuration);
+    const duration = seconds > 0 && seconds <= 86400 ? "任务要求浏览 " + Math.ceil(seconds) + " 秒" : "请按活动页提示完成浏览";
+    return tip("点亮任务已开始", duration, false, title);
+  }
+  const all = data.allSuccess === true || data.all_success === true || root.allSuccess === true || root.all_success === true;
+  const m = data.light_up_module ?? data.lightUpModule ?? root.light_up_module ?? root.lightUpModule;
+  const detail = m ? progress({lightUpModule:m},true).text : all ? "已集满，请到消费券页查看兑换" : "可运行「拼多多-消费券进度」复查";
+  tip("消费券点亮成功", detail, all, title);
+}
+const reason = e => typeof e === "string" ? e : "脚本执行异常";
+async function run() {
+  if (responseMode) return receipt($request, $response);
+  if (requestMode) return update($request);
+  log(editor ? "编辑器运行" : (typeof $cronexp !== "undefined" ? "定时任务运行" : "手动运行"));
+  const s = read();
+  if (!s?.uid || !s?.token) return tip("登录信息不完整，未发起请求", login);
+  log("已读取本机登录信息");
+  let lines = [];
+  if (!couponOnly) {
+    try { lines = await sign(s); }
+    catch (e) {
+      lines = [phase + " · " + reason(e)];
+      if (phase === "复查打卡状态") lines.push("打卡已提交，请在拼多多内确认。");
+      if ([expired,verify,switched].includes(e) || /本次已停止/.test(reason(e))) return tip(lines.join("\n"));
+    }
+  }
+  let link = false;
+  if (couponOnly || coupon) {
+    phase = "查询消费券进度";
+    try {
+      const root = await post(s, "coupon");
+      if (!sameAccount(s)) throw switched;
+      const info = progress(root, !!s.couponEntry);
+      lines.push(info.text);
+      link = info.link;
+    } catch (e) { lines.push("消费券 · " + reason(e)); }
+  }
+  tip(lines.filter(Boolean).join("\n"), "", link, couponOnly ? "拼多多消费券" : "拼多多打卡");
 }
 run().catch(e => {
   if (requestMode) {
-    if (capture === "on") note("failed");
-    log("未能更新登录状态，本次请求已放行。");
+    if (!responseMode && capture === "on") note("failed");
+    log("处理未完成，已原样放行。");
     return;
   }
-  const reason = typeof e === "string" ? e : "脚本执行异常";
-  const hint = phase === "复查打卡状态" ? "打卡已提交，请在拼多多内确认。" : "";
-  tip(phase + " · " + reason, hint);
+  tip(phase + " · " + reason(e));
 }).finally(() => $done(requestMode ? {} : result));
