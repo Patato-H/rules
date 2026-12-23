@@ -1,0 +1,104 @@
+{
+  "appleflow": {
+    "license_sha256": "4803344798b735e303ef2ceea920f733b357b50ab1d23f3798762d80e82900cd",
+    "mode": "mirror",
+    "name": "AppleFlow · Apple 智能与中文 Siri 全套分流",
+    "parameters_hash": "2a5beb449eb9b8be046d57a91a03cdf062289156971f331c46fdc111d308e62b",
+    "rules_hash": "e3ec6720cd160309ac49875f7a583c455da24183cb5af64562341516bf205532",
+    "sha256": "e6313927ac8c6b75820503e0485d2f18d3db52f147e99fe538b200e646620f55"
+  },
+  "awa": {
+    "license_sha256": "589ed823e9a84c56feb95ac58e7cf384626b9cbf4fda2a907bc36e103de1bad2",
+    "mode": "mirror",
+    "name": "AWAvenue Ads Rule",
+    "parameters_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "rules_hash": "520fa111b010170d4c279043ca8cc7f310cf431ab8443e2a9bae01465f6eb142",
+    "sha256": "ba0f3db7d99d6475757bedb46eb6ec4346c75c23011f5e14d3166a15d945245f"
+  },
+  "bili": {
+    "mode": "track",
+    "name": "B站签到",
+    "parameters_hash": "33975937f39b81b20a0201fef1cffb3fd5e757a0f94c4c3c2b77b635bbb25418",
+    "rules_hash": "ba0815517729d1ca616997ca7c441b6eb20d0d977c215b519a52d8a915e040d3",
+    "sha256": "1cf9e8cb6b03c2fbc92723aa1891a1f924b184f5cdcf83bd34ae32769d812bbd"
+  },
+  "dns": {
+    "mode": "track",
+    "name": "DNS 清理缓存",
+    "parameters_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "rules_hash": "33af185769cf0c517e52fb986e25bf700e424f15a545604d57e9475a3a69937a",
+    "sha256": "f2f463e7dc01f2044a897696046238bbcab9b76a8df398c4ffea749699a5995a"
+  },
+  "mail": {
+    "license_sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "mode": "mirror",
+    "name": "网易邮箱",
+    "parameters_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "rules_hash": "5ebf13d5d51b4b344c639e36320d37a1b68e7e0a42a73273490401b14cbcdba5",
+    "sha256": "758b98fcce641db1a6841d85390e66275446ca372641f0802ccf741da47b29dc"
+  },
+  "paper-checkin": {
+    "mode": "track",
+    "name": "Paperclip · 签到合集",
+    "parameters_hash": "8693f51a343008f928b9b863a8f7f6795fda3f96aca4c0e55579294a65e0a1af",
+    "rules_hash": "d40e2d66bd75be9a158d00da20b0c02c92be9649475eb046a5ac598ed4ddd251",
+    "sha256": "51fc5923731f0afe6fce328881fd7a53c29d230699606510d1641c340c17ae5f"
+  },
+  "paper-cookie": {
+    "mode": "track",
+    "name": "Paperclip · Cookie 抓取合集",
+    "parameters_hash": "c28b5b21397e1bcd79e3c1d93c0ccbada4a7486c3807ad8d3be468af376af839",
+    "rules_hash": "477197d47253dcd4c8987ddcd04825364ff27fbaf3a96d1e6589bd92f83b0da7",
+    "sha256": "c75da3c813bc2dd52cddadc4cf94e7dfa90b237fe158ac26bacb50ebac237947"
+  },
+  "pdd": {
+    "mode": "mirror",
+    "name": "拼多多打卡 · 可配置版",
+    "parameters_hash": "df9e43520e5e54bb603767ef8bc8e8c736897bbdecb2355d8fd30719a1ad401d",
+    "rules_hash": "d22dd28361254308773f4d9f04e8ca05d48714581c8b74566b75cde2d71e5881",
+    "sha256": "4c835da0918afb7523a028a80bbc5f1ce88e4e027c160a4f08c13bbc5ba2d38c"
+  },
+  "pingme": {
+    "mode": "track",
+    "name": "PingMe 自动助手",
+    "parameters_hash": "5cba976ade2b8c65d201a49545b71ee70ada4e07adf403459deb5cc32fdf5c12",
+    "rules_hash": "81c4d48b2758e46b7ae8ddc4adec02ec3c8bd0abf01e3fd4eb962f69c1795135",
+    "sha256": "86f9b8c52a1efe34ca93006543c2fdb409a9267bedc3bea466cf29c45cd53bcb"
+  },
+  "script-hub": {
+    "license_sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "mode": "mirror",
+    "name": "Script Hub: 重写 & 规则集转换",
+    "parameters_hash": "afc92b253ac63d4cb8da3ce29da1c3c7ac0b7b12bde52d491adf8c9de09f736c",
+    "rules_hash": "a32878b3d70ceb4306c9fce6b11baa0c1e1157528d1f069df089400273e8900e",
+    "sha256": "8c636a21b147d02473a4680508f756951e8512c588733ba80c90539175e7b279"
+  },
+  "taobao": {
+    "mode": "track",
+    "name": "淘宝去广告",
+    "parameters_hash": "34dcc8d4819f13a7f18c34acdb2af8f1dd11a5bf1d6f75f58633ac48bba3540a",
+    "rules_hash": "5e3e79602dad96c126bbdc839dc28a56ba22a6bcd4a47d76a4505685e66b49c9",
+    "sha256": "45e4bc940c458d151c3ee2f5db671b4c40263cec2d6713fff8b0d4b50580de7b"
+  },
+  "tg": {
+    "mode": "track",
+    "name": "TG链接跳转客户端",
+    "parameters_hash": "02224afc6b94037c82c28c788f5eccc695955a6098638b2ddf40169cac91fe96",
+    "rules_hash": "37e00422c31dbd412cc0328efe12c36f6e94c29d0a6019be9aba0593db6ea377",
+    "sha256": "64cfcb7e8b0f0ed4da2c1cb2f649aff7297e5fc2adc479bd536048479e963b6e"
+  },
+  "wetalk": {
+    "mode": "mirror",
+    "name": "WeTalk签到 · 可配置版",
+    "parameters_hash": "579f1e601531a8ac9e4f036aad7933c76c225e996ebef42ee9f3b1fc258b8d41",
+    "rules_hash": "85f6bc4ebef02c3b68ae0932b760bf0736f7cc12a7eb978399c4860523a9b8c7",
+    "sha256": "1308be50d3bee5625bfd5dfba2c29a18278b37bd8f3cc74038ab0b241365f82c"
+  },
+  "wetalk-auto": {
+    "mode": "track",
+    "name": "WeTalk 自动助手",
+    "parameters_hash": "e9fd76774debee71bb0b664dea9c49e02b0f7cbd339e828b241004b92ab0eed2",
+    "rules_hash": "3dd0e0d5cdb7111703153169b2543073e8465a11f63c1570e184655af3714f1d",
+    "sha256": "bd6ecfb4a2af00f2c8c1dd39f5c58375ce27bdcba6beb5923e77d42476fbdfe2"
+  }
+}

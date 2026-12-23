@@ -1,0 +1,16 @@
+{
+ "wetalk":"Patato-H/rules/main/Surge/wetalk.sgmodule",
+ "pdd":"Patato-H/rules/main/Surge/pdddk.sgmodule",
+ "taobao":"xingjiu29/Taobao/main/Taobao.sgmodule",
+ "pingme":"zhiaon/Modules/main/pingme-auto.sgmodule",
+ "dns":"zhiaon/Modules/main/dnsrefresh.sgmodule",
+ "tg":"zhiaon/Modules/main/tg-client-jump.sgmodule",
+ "wetalk-auto":"zhiaon/Modules/main/wetalk-auto.sgmodule",
+ "bili":"zhiaon/Modules/main/bili-checkin.sgmodule",
+ "appleflow":"kianuni/AppleFlow/main/modules/AppleFlow-Full.sgmodule",
+ "awa":"TG-Twilight/AWAvenue-Ads-Rule/main/Filters/AWAvenue-Ads-Rule-Surge-module.sgmodule",
+ "mail":"fmz200/wool_scripts/main/Surge/module/split/partW/NetEaseMail.sgmodule",
+ "script-hub":"Script-Hub-Org/Script-Hub/main/modules/script-hub.surge.sgmodule",
+ "paper-checkin":"MaYIHEI/paperclip/main/surge/paperclip-checkin/paperclip-checkin.sgmodule",
+ "paper-cookie":"MaYIHEI/paperclip/main/surge/paperclip-cookie/paperclip-cookie.sgmodule"
+}
