@@ -1,11 +1,11 @@
-// 拼多多 v1.6.0 · 只读检查。本脚本不会发起网络请求、打卡、显示登录信息或写入存储。
+// 拼多多 v1.2.0 · 只读检查。本脚本不会发起网络请求、打卡、显示登录信息或写入存储。
 (function () {
 const input = typeof $argument === "string" ? $argument.trim() : "";
 const [flag, coupon] = input.split("&");
 const capture = /^capture\s*=\s*true$/i.test(flag) ? "on" :
   /^capture\s*=\s*false$/i.test(flag) ? "off" : "unknown";
 const statusKey = "pdd_checkin_health_140";
-const lines = ["拼多多 v1.6.0 · 自动更新版"];
+const lines = ["拼多多 v1.2.0 · 自动更新版"];
 lines.push(capture === "on" ? "capture 已开启" : capture === "off" ? "capture 已关闭" :
   input ? "capture 参数无效，请填写 true 或 false" : "未传入参数，请从脚本列表运行「拼多多-检查状态」");
 const enabled = /^coupon\s*=\s*true$/i.test(coupon || "");
